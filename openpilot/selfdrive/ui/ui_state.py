@@ -201,7 +201,13 @@ class UIState:
       state = ss.state
 
       if state in (log.SelfdriveState.OpenpilotState.preEnabled, log.SelfdriveState.OpenpilotState.overriding):
-        self.status = UIStatus.OVERRIDE
+        # NotAutopilot: stay green during a gas/brake override while steering is still active (pre-AP steering-only)
+        is_preap = self.CP is not None and self.CP.carFingerprint == "TESLA_MODEL_S_PREAP"
+        lat_active = is_preap and self.sm.recv_frame["carControl"] > 0 and self.sm["carControl"].latActive
+        if state == log.SelfdriveState.OpenpilotState.overriding and lat_active:
+          self.status = UIStatus.ENGAGED
+        else:
+          self.status = UIStatus.OVERRIDE
       else:
         self.status = UIStatus.ENGAGED if ss.enabled else UIStatus.DISENGAGED
 

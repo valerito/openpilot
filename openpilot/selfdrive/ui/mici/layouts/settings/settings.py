@@ -7,6 +7,7 @@ from openpilot.selfdrive.ui.mici.layouts.settings.device.device_layout import De
 from openpilot.selfdrive.ui.mici.layouts.settings.developer import DeveloperLayoutMici
 from openpilot.selfdrive.ui.mici.layouts.settings.software import SoftwareLayoutMici
 from openpilot.selfdrive.ui.mici.layouts.settings.firehose import FirehoseLayout
+from openpilot.selfdrive.ui.mici.layouts.settings.nap import NAPLayoutMici
 from openpilot.system.ui.lib.application import gui_app, FontWeight
 
 
@@ -44,11 +45,16 @@ class SettingsLayout(NavScroller):
     firehose_btn = SettingsBigButton("firehose", "", gui_app.texture("icons_mici/settings/firehose.png", 52, 62))
     firehose_btn.set_click_callback(lambda: gui_app.push_widget(firehose_panel))
 
+    nap_panel = NAPLayoutMici()
+    nap_btn = SettingsBigButton("nap", "", gui_app.texture("icons_mici/settings/comma_icon.png", 33, 60))
+    nap_btn.set_click_callback(lambda: gui_app.push_widget(nap_panel))
+
     self._scroller.add_widgets([
       driving_btn,
       network_btn,
       self._device_button,
       software_btn,
+      nap_btn,
       firehose_btn,
       developer_btn,
     ])

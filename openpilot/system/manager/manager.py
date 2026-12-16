@@ -144,7 +144,14 @@ def manager_thread() -> None:
     started_prev = started
     ignition_prev = ignition
 
-    ensure_running(managed_processes.values(), started, params=params, CP=sm['carParams'], not_run=ignore)
+    # NotAutopilot: while a NAP device script runs (e.g. pedal calibration, EPAS flashing), stop the
+    # processes that use the panda and CAN so the script can access the hardware directly
+    nap_ignore = []
+    if params.get_bool("NAPScriptRunning"):
+      nap_ignore = ["pandad", "card", "controlsd", "selfdrived", "plannerd", "radard",
+                    "calibrationd", "torqued", "locationd", "modeld", "dmonitoringmodeld"]
+
+    ensure_running(managed_processes.values(), started, params=params, CP=sm['carParams'], not_run=ignore + nap_ignore)
 
     running = ' '.join("{}{}\u001b[0m".format("\u001b[32m" if p.proc.is_alive() else "\u001b[31m", p.name)
                        for p in managed_processes.values() if p.proc)

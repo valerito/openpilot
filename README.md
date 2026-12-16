@@ -1,115 +1,122 @@
-<div align="center" style="text-align: center;">
+<div align="center">
 
-<h1>openpilot</h1>
+<h1>NotAutopilot</h1>
 
 <p>
-  <b>openpilot is an operating system for robotics.</b>
+  <b>Self driving for pre-Autopilot Tesla Model S.</b>
   <br>
-  Currently, it upgrades the driver assistance system in 325+ supported cars.
+  Lane keeping, adaptive cruise, and driver monitoring for the 25,000+ pre-AP vehicles Tesla left behind.
 </p>
 
 <h3>
-  <a href="https://docs.comma.ai">Docs</a>
+  <a href="https://notautopilot.com">Website</a>
   <span> · </span>
-  <a href="https://docs.comma.ai/contributing/roadmap/">Roadmap</a>
+  <a href="https://notautopilot.com/wiki">Wiki</a>
   <span> · </span>
-  <a href="https://github.com/commaai/openpilot/blob/master/docs/CONTRIBUTING.md">Contribute</a>
+  <a href="https://discord.gg/notautopilot">Discord</a>
   <span> · </span>
-  <a href="https://discord.comma.ai">Community</a>
-  <span> · </span>
-  <a href="https://comma.ai/shop">Try it on a comma four</a>
+  <a href="https://notautopilot.com/how-it-works">How It Works</a>
 </h3>
 
-Quick start: `bash <(curl -fsSL openpilot.comma.ai)`
+**This branch (`nap-v1.0`) is the NotAutopilot port onto openpilot 1.0.** Install on your comma 3X or comma four: `https://installer.comma.ai/<your-github-user>/openpilot/nap-v1.0`
 
-[![openpilot tests](https://github.com/commaai/openpilot/actions/workflows/tests.yaml/badge.svg)](https://github.com/commaai/openpilot/actions/workflows/tests.yaml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![X Follow](https://img.shields.io/twitter/follow/comma_ai)](https://x.com/comma_ai)
-[![Discord](https://img.shields.io/discord/469524606043160576)](https://discord.comma.ai)
 
 </div>
 
-<table>
-  <tr>
-    <td><a href="https://youtu.be/NmBfgOanCyk" title="Video By Greer Viau"><img src="https://github.com/commaai/openpilot/assets/8762862/2f7112ae-f748-4f39-b617-fabd689c3772"></a></td>
-    <td><a href="https://youtu.be/VHKyqZ7t8Gw" title="Video By Logan LeGrand"><img src="https://github.com/commaai/openpilot/assets/8762862/92351544-2833-40d7-9e0b-7ef7ae37ec4c"></a></td>
-    <td><a href="https://youtu.be/SUIZYzxtMQs" title="A drive to Taco Bell"><img src="https://github.com/commaai/openpilot/assets/8762862/05ceefc5-2628-439c-a9b2-89ce77dc6f63"></a></td>
-  </tr>
-</table>
+---
 
+## openpilot 1.0 port (`nap-v1.0`)
 
-## Using openpilot in a car
+Based on [openpilot v1.0](https://github.com/commaai/openpilot/releases/tag/v1.0) (AGNOS 20.8) instead of 0.11.1 (AGNOS 17.2). The device updates AGNOS on the first boot after install.
 
-To use openpilot in a car, you need four things:
-1. **Supported Device:** a comma four, available at [comma.ai/shop/comma-four](https://comma.ai/shop/comma-four).
-2. **Software:** The setup procedure for the comma four allows users to enter a URL for custom software. Use the URL `openpilot.comma.ai` to install the release version.
-3. **Supported Car:** Ensure that you have one of [the 325+ supported cars](docs/CARS.md).
-4. **Car Harness:** You will also need a [car harness](https://comma.ai/shop/car-harness) to connect your comma four to your car.
+- **Autospeed**: openpilot 1.0 always lets the driving model pick the speed (red lights, curves, traffic). On the pre-AP Model S this only matters with a Comma Pedal, and it is **opt-in** (NAP settings > *Autospeed (Pedal)*, off by default): the pedal can only regen, it never applies the friction brakes, so the driver must brake to stop. Off, longitudinal is classic ACC (set speed + lead car), like NAP on 0.11.
+- **Without Comma Pedal** (default): lateral by openpilot, speed by the stock Tesla cruise through stalk spoofing, as before.
+- Safety (`SAFETY_TESLA_PREAP`, now id 39) rewritten for the opendbc 1.0 dual-computation safety framework; same checks as NAP. The Bosch radar GTW emulation runs once per CAN frame outside the redundant safety copies.
+- CAN ignition for the pre-AP GTW_status (0x348) now lives in opendbc, no panda fork needed.
+- 8 Hz Bosch radar handled in radard only for the pre-AP car.
+- NAP settings panel on the comma 3X and the comma four UI.
+- Not ported: the xnor-tech AP1/AP2/AP3 (HW1/HW2/HW3) platforms.
 
-We have detailed instructions for [how to install the harness and device in a car](https://comma.ai/setup). Note that it's possible to run openpilot on [other hardware](https://blog.comma.ai/self-driving-car-for-free/), although it's not plug-and-play.
+Submodules: `opendbc_repo` points to your fork of `NotAutopilot/opendbc`, branch `nap-v1.0`; `panda` is upstream commaai.
 
+## What is NotAutopilot?
 
-### Branches
+NotAutopilot (NAP) is a fork of [comma.ai's openpilot](https://github.com/commaai/openpilot) that brings driver assistance to 2012–2014 pre-Autopilot Tesla Model S vehicles. These cars shipped without forward-facing cameras, radar, or any driver assistance — NAP adds all of it.
 
-Running `master` and other branches directly is supported, but it's recommended to run one of the following prebuilt branches:
+Built on the foundation of the [Tinkla project](https://tinkla.us/t/index) (which first proved openpilot could work on pre-AP Teslas) and [xnor-tech's openpilot](https://github.com/xnor-tech/openpilot) (which added working AP1 Model S support), NAP extends support to pre-Autopilot vehicles with a standalone safety model, Bosch radar integration, and Comma Pedal longitudinal control.
 
-| comma four branch      | comma 3X branch        | URL                                    | description                                                                         |
-|------------------------|------------------------|----------------------------------------|-------------------------------------------------------------------------------------|
-| `release-mici`         | `release-tizi`         | openpilot.comma.ai                     | This is openpilot's release branch.                                                 |
-| `release-mici-staging` | `release-tizi-staging` | openpilot-test.comma.ai                | This is the staging branch for releases. Use it to get new releases slightly early. |
-| `nightly`              | `nightly`              | openpilot-nightly.comma.ai             | This is the bleeding edge development branch. Do not expect this to be stable.      |
-| `nightly-dev`          | `nightly-dev`          | installer.comma.ai/commaai/nightly-dev | Same as nightly, but includes experimental development features for some cars.      |
+### Features
 
-For [chestnut](https://comma.ai/shop/chestnut), use the following installer URLs:
+- **Lateral control** — Steering via EPAS with full panda safety validation
+- **Longitudinal control** — Comma Pedal interceptor with zero-torque learning, smooth engagement, and three driving profiles (Aggressive, Standard, Chill)
+- **Radar** — Bosch radar support with GTW emulation for lead car detection and adaptive following
+- **Driver monitoring** — Stock openpilot driver monitoring camera
+- **On-device settings** — Full NAP settings panel for pedal calibration, radar configuration, EPAS firmware management, and tuning
 
-| branch                       | URL                                                        | description                                                                         |
-|------------------------------|------------------------------------------------------------|-------------------------------------------------------------------------------------|
-| `nightly-chestnut`           | installer.comma.ai/commaai/nightly-chestnut                | This is the bleeding edge development branch. Do not expect this to be stable.      |
-| `nightly-chestnut-dev`       | installer.comma.ai/commaai/nightly-chestnut-dev            | Same as nightly, but includes experimental development features for some cars.      |
+### Hardware Required
 
-## To start developing openpilot
+1. **2012–2014 Tesla Model S** (pre-Autopilot, no AP ECU)
+2. **[comma 3X](https://comma.ai/shop)** or **comma four** (comma 3 is not supported)
+3. **[Tesla Model S HW1 harness](https://comma.ai/shop/car-harness)** 
+4. **[Comma Pedal](https://github.com/commaai/openpilot/wiki/Comma-Pedal)** — for longitudinal (throttle/regen) control
+5. **Bosch radar** *(optional)* — for adaptive cruise with lead car following
 
-openpilot is developed by [comma](https://comma.ai/) and by users like you. We welcome both pull requests and issues on [GitHub](https://github.com/commaai/openpilot).
+## Installation
 
-* Join the [community Discord](https://discord.comma.ai)
-* Check out [the contributing docs](docs/CONTRIBUTING.md)
-* Check out the [openpilot tools](tools/)
-* Code documentation lives at [docs.comma.ai](https://docs.comma.ai)
-* Information about running openpilot lives on the [community wiki](https://github.com/commaai/openpilot/wiki)
+On your comma device, enter this URL during setup or in Software settings under Custom Fork:
 
-Want to get paid to work on openpilot? [comma is hiring](https://comma.ai/jobs#open-positions) and offers lots of [bounties](https://comma.ai/bounties) for external contributors.
+```
+https://installer.comma.ai/NotAutopilot/openpilot/nap-release
+```
 
-## Safety and Testing
+## Branches
 
-* openpilot observes [ISO26262](https://en.wikipedia.org/wiki/ISO_26262) guidelines, see [SAFETY.md](docs/SAFETY.md) for more details.
-* openpilot has software-in-the-loop [tests](.github/workflows/tests.yaml) that run on every commit.
-* The code enforcing the safety model is written in C, see [opendbc](https://github.com/commaai/opendbc#code-rigor) and [panda](https://github.com/commaai/panda#code-rigor) code rigor for more details.
-* opendbc has software-in-the-loop [safety tests](https://github.com/commaai/opendbc/tree/master/opendbc/safety/tests) for every supported car.
-* Internally, we have a hardware-in-the-loop [test suite](alfred.toml) that builds and tests openpilot on device.
-* panda has additional hardware-in-the-loop [tests](https://github.com/commaai/panda/tree/master/tests/hitl).
-* We run the latest openpilot in a testing closet containing 10 comma devices continuously replaying routes.
+| Branch | Install URL | Description |
+|--------|------------|-------------|
+| `nap-release` | `NotAutopilot/openpilot/nap-release` | **Recommended.** Stable release for daily driving. |
+| `nap-staging` | — | Pre-release testing. Coming soon. |
+| `nap-alpha` | `NotAutopilot/openpilot/nap-alpha` | Alpha builds for testers. May have rough edges. |
+| `nap-dev` | — | Active development. Expect things to break. |
 
-<details>
-<summary>MIT Licensed</summary>
+## Lineage
 
-openpilot is released under the MIT license. Some parts of the software are released under other licenses as specified.
+```
+comma.ai/openpilot
+  └── sunnypilot/sunnypilot
+        └── xnor-tech/openpilot (AP1 Model S support)
+              └── NotAutopilot/openpilot (Pre-AP Model S support)
 
-Any user of this software shall indemnify and hold harmless Comma.ai, Inc. and its directors, officers, employees, agents, stockholders, affiliates, subcontractors and customers from and against all allegations, claims, actions, suits, demands, damages, liabilities, obligations, losses, settlements, judgments, costs and expenses (including without limitation attorneys’ fees and costs) which arise out of, relate to or result from any use of this software by user.
+boggyver/openpilot (Tinkla — the original Pre-AP Tesla fork)
+  └── inspiration, radar emulation, pedal architecture → NotAutopilot
+```
 
-**THIS IS ALPHA QUALITY SOFTWARE FOR RESEARCH PURPOSES ONLY. THIS IS NOT A PRODUCT.
-YOU ARE RESPONSIBLE FOR COMPLYING WITH LOCAL LAWS AND REGULATIONS.
-NO WARRANTY EXPRESSED OR IMPLIED.**
-</details>
+## Acknowledgments
 
-<details>
-<summary>User Data and comma Account</summary>
+NotAutopilot wouldn't exist without:
 
-By default, openpilot uploads driving data to our servers. You can also access your data through [comma connect](https://connect.comma.ai/). We use your data to train better models and improve openpilot for everyone.
+- **[Boggyver](https://github.com/boggyver) and the [Tinkla Project](https://tinkla.us/t/index)** — First proved openpilot could work on pre-AP Teslas. The foundation everything is built on.
+- **[Lukas Loetkolben](https://github.com/lukasloetkolben)** — Clean isolated safety model approach that inspired the SAFETY_TESLA_PREAP refactor.
+- **[xnor-tech](https://github.com/xnor-tech)** — Working AP1/HW1-4 Tesla support in openpilot.
+- **[comma.ai](https://comma.ai)** — openpilot itself. The hard parts were already solved.
+- **Johnmr1, SeriouslySerious, Pod042, 1FrostlySlime** — Early testers who drove broken builds so others wouldn't have to.
 
-openpilot is open source software, and users can disable data collection if they wish.
+## Contributing
 
-openpilot logs the road-facing cameras, CAN, GPS, IMU, magnetometer, thermal sensors, crashes, and operating system logs.
-The driver-facing camera and microphone are only logged if you explicitly opt-in in settings.
+Pull requests are welcome against the `nap-dev` branch. See [`docs-nap/`](docs-nap/) for branch structure, build instructions, pre-push checklist, safety invariants, and the engagement flow.
 
-By using openpilot, you agree to [our Privacy Policy](https://comma.ai/privacy). You understand that use of this software or its related services will generate certain types of user data, which may be logged and stored at the sole discretion of comma. By accepting this agreement, you grant an irrevocable, perpetual, worldwide right to comma for the use of this data.
-</details>
+## User Data
+
+By default, openpilot uploads driving data to comma servers. You can access your data through [comma connect](https://connect.comma.ai/). Data collection can be disabled in settings.
+
+## Licensing
+
+NotAutopilot is released under the [MIT License](LICENSE). This repository includes original work as well as code derived from [openpilot by comma.ai](https://github.com/commaai/openpilot) and the [Tinkla project by boggyver](https://github.com/boggyver/openpilot), both released under the MIT license.
+
+> **THIS IS ALPHA QUALITY SOFTWARE FOR RESEARCH PURPOSES ONLY. THIS IS NOT A PRODUCT.
+> YOU ARE RESPONSIBLE FOR COMPLYING WITH LOCAL LAWS AND REGULATIONS.
+> NO WARRANTY EXPRESSED OR IMPLIED.**
+
+Any user of this software shall indemnify and hold harmless Comma.ai, Inc. and its directors, officers, employees, agents, stockholders, affiliates, subcontractors and customers from and against all allegations, claims, actions, suits, demands, damages, liabilities, obligations, losses, settlements, judgments, costs and expenses (including without limitation attorneys' fees and costs) which arise out of, relate to or result from any use of this software by user.
+
+Any user of this software shall also indemnify and hold harmless the NotAutopilot project, its contributors, maintainers, and affiliates from and against all allegations, claims, actions, suits, demands, damages, liabilities, obligations, losses, settlements, judgments, costs and expenses (including without limitation attorneys' fees and costs) which arise out of, relate to or result from any use of this software by user.

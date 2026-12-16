@@ -176,10 +176,14 @@ def get_lead(v_ego: float, ready: bool, tracks: dict[int, Track], lead_msg: capn
   return lead_dict
 
 
+# NotAutopilot: the pre-AP Tesla's Bosch radar sends a frame at 8 Hz, not at the model rate
+BOSCH_RADAR_DT = 1.0 / 8
+
+
 class RadarD:
-  def __init__(self, delay: float = 0.0):
+  def __init__(self, delay: float = 0.0, radar_dt: float = DT_MDL):
     self.tracks: dict[int, Track] = {}
-    self.kalman_params = KalmanParams(DT_MDL)
+    self.kalman_params = KalmanParams(radar_dt)
     self.lead_prob_filters = [FirstOrderFilter(0.0, 0.2, DT_MDL) for _ in range(2)]
 
     self.v_ego = 0.0
@@ -191,7 +195,7 @@ class RadarD:
 
     self.ready = False
 
-  def update(self, sm: messaging.SubMaster, rr: car.RadarData):
+  def update(self, sm: messaging.SubMaster, rr: car.RadarData, tracks_updated: bool = True, checked_services: list[str] | None = None):
     self.ready = sm.seen['modelV2']
 
     if sm.recv_frame['carState'] != self.last_v_ego_frame:
@@ -199,27 +203,29 @@ class RadarD:
       self.v_ego_hist.append(self.v_ego)
       self.last_v_ego_frame = sm.recv_frame['carState']
 
-    ar_pts = {pt.trackId: [pt.dRel, pt.yRel, pt.vRel] for pt in rr.points}
+    # a slow radar's tracks are only updated with new frames, so every measurement goes through the Kalman filter once
+    if tracks_updated:
+      ar_pts = {pt.trackId: [pt.dRel, pt.yRel, pt.vRel] for pt in rr.points}
 
-    # *** remove missing points from meta data ***
-    for ids in list(self.tracks.keys()):
-      if ids not in ar_pts:
-        self.tracks.pop(ids, None)
+      # *** remove missing points from meta data ***
+      for ids in list(self.tracks.keys()):
+        if ids not in ar_pts:
+          self.tracks.pop(ids, None)
 
-    # *** compute the tracks ***
-    for ids in ar_pts:
-      rpt = ar_pts[ids]
+      # *** compute the tracks ***
+      for ids in ar_pts:
+        rpt = ar_pts[ids]
 
-      # align v_ego by a fixed time to align it with the radar measurement
-      v_lead = rpt[2] + self.v_ego_hist[0]
+        # align v_ego by a fixed time to align it with the radar measurement
+        v_lead = rpt[2] + self.v_ego_hist[0]
 
-      # create the track if it doesn't exist or it's a new track
-      if ids not in self.tracks:
-        self.tracks[ids] = Track(ids, v_lead, self.kalman_params)
-      self.tracks[ids].update(rpt[0], rpt[1], rpt[2], v_lead)
+        # create the track if it doesn't exist or it's a new track
+        if ids not in self.tracks:
+          self.tracks[ids] = Track(ids, v_lead, self.kalman_params)
+        self.tracks[ids].update(rpt[0], rpt[1], rpt[2], v_lead)
 
     # *** publish radarState ***
-    self.radar_state_valid = sm.all_checks()
+    self.radar_state_valid = sm.all_checks() if checked_services is None else sm.all_checks(service_list=checked_services)
     self.radar_state = log.RadarState.new_message()
     self.radar_state.mdMonoTime = sm.logMonoTime['modelV2']
     self.radar_state.radarErrors = rr.errors
@@ -263,12 +269,17 @@ def main() -> None:
   sm = messaging.SubMaster(['modelV2', 'carState', 'radarTracks'], poll='modelV2')
   pm = messaging.PubMaster(['radarState'])
 
-  RD = RadarD(CP.radarDelay)
+  # NotAutopilot: the pre-AP Tesla's Bosch radar runs at 8 Hz. Its tracks are filtered at the radar rate, and
+  # radarTracks is left out of the validity checks, which expect 20 Hz. radarTracks still carries the radar's CAN errors.
+  slow_radar = CP.carFingerprint == "TESLA_MODEL_S_PREAP" and not CP.radarUnavailable
+  RD = RadarD(CP.radarDelay, radar_dt=BOSCH_RADAR_DT if slow_radar else DT_MDL)
+  checked_services = ['modelV2', 'carState'] if slow_radar else None
 
   while 1:
     sm.update()
 
-    RD.update(sm, sm['radarTracks'])
+    tracks_updated = sm.updated['radarTracks'] or not slow_radar
+    RD.update(sm, sm['radarTracks'], tracks_updated, checked_services)
     RD.publish(pm)
 
 

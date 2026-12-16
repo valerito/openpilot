@@ -132,6 +132,15 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     bigModelLoading @100;
     bigModelFailed @102;
 
+    # NotAutopilot (pre-AP Tesla Model S)
+    pedalCruiseEnabled @107;
+    pedalCruiseDisabled @108;
+    pedalMaxRegen @109;
+    teslaCCEngaged @110;
+    teslaCCDisengaged @111;
+    teslaCCNotArmed @112;
+    pedalNotCalibrated @113;
+
     lowBatteryDEPRECATED @40;
     soundsUnavailableDEPRECATED @47;
     deviceFallingDEPRECATED @71;

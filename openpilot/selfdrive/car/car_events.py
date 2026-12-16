@@ -13,6 +13,11 @@ EventName = log.OnroadEvent.EventName
 NetworkLocation = structs.CarParams.NetworkLocation
 
 
+def is_preap_pedal_long(CP) -> bool:
+  """NotAutopilot: pre-AP Tesla Model S with Comma Pedal longitudinal (openpilot longitudinal, software cruise FSM)"""
+  return CP.brand == "tesla" and CP.carFingerprint == "TESLA_MODEL_S_PREAP" and CP.openpilotLongitudinalControl and not CP.pcmCruise
+
+
 class CarEvents:
   def __init__(self, CP: structs.CarParams):
     self.CP = CP
@@ -91,6 +96,24 @@ class CarEvents:
       # if CC.eps_timer_soft_disable_alert:
       #   events.add(EventName.steerTimeLimit)
 
+    elif self.CP.brand == 'tesla':
+      # NotAutopilot: pre-AP Model S
+      if self.CP.carFingerprint == "TESLA_MODEL_S_PREAP":
+        if self.CP.pcmCruise:
+          if CS.teslaCCEngaged:
+            events.add(EventName.teslaCCEngaged)
+          if CS.teslaCCDisengaged:
+            events.add(EventName.teslaCCDisengaged)
+          if CS.teslaCCNotArmed:
+            events.add(EventName.teslaCCNotArmed)
+        else:
+          # Pedal mode: refuse to engage until the Comma Pedal is calibrated.
+          # Without calibration, INTERCEPTOR_GAS values sit near the press
+          # threshold and produce gasPressedOverride chatter that blocks engage.
+          from opendbc.car.tesla.preap.nap_conf import nap_conf
+          if not nap_conf.pedal_calibrated:
+            events.add(EventName.pedalNotCalibrated)
+
     return events
 
   def create_common_events(self, CS: structs.CarState, CS_prev: car.CarState):
@@ -98,7 +121,9 @@ class CarEvents:
 
     CI = interfaces[self.CP.carFingerprint]
     # TODO: cleanup the honda-specific logic
-    pcm_enable = self.CP.pcmCruise and self.CP.brand != 'honda'
+    # NotAutopilot: the pre-AP Tesla manages cruiseState.enabled with its own software FSM in pedal mode,
+    # so it uses the PCM enable/disable event path too
+    pcm_enable = (self.CP.pcmCruise and self.CP.brand != 'honda') or is_preap_pedal_long(self.CP)
     # TODO: on some hyundai cars, the cancel button is also the pause/resume button,
     # so only use it for cancel when running openpilot longitudinal
     allow_button_cancel = self.CP.brand != 'hyundai'

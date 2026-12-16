@@ -20,6 +20,8 @@ from opendbc.car.car_helpers import get_car, interfaces
 from opendbc.car.interfaces import CarInterfaceBase, RadarInterfaceBase
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
 from openpilot.selfdrive.car.cruise import VCruiseHelper
+from openpilot.selfdrive.car.car_events import is_preap_pedal_long
+from openpilot.common.constants import CV
 
 REPLAY = "REPLAY" in os.environ
 
@@ -181,10 +183,18 @@ class Car:
     if can_rcv_valid and REPLAY:
       self.can_log_mono_time = messaging.log_from_bytes(can_strs[0]).logMonoTime
 
-    self.v_cruise_helper.update_v_cruise(CS, self.sm['carControl'].enabled, self.is_metric)
-    if self.sm['carControl'].enabled and not self.CC_prev.enabled:
-      # Use CarState w/ buttons from the step selfdrived enables on
-      self.v_cruise_helper.initialize_v_cruise(self.CS_prev, self.initial_cruise_speed)
+    if is_preap_pedal_long(self.CP):
+      # NotAutopilot: pre-AP pedal mode owns the set speed in carstate (pedal_speed_kph),
+      # keep the planner target aligned with that software-managed target
+      preap_v_cruise_kph = float(CS.cruiseState.speed * CV.MS_TO_KPH)
+      self.v_cruise_helper.v_cruise_kph_last = self.v_cruise_helper.v_cruise_kph
+      self.v_cruise_helper.v_cruise_kph = preap_v_cruise_kph
+      self.v_cruise_helper.v_cruise_cluster_kph = preap_v_cruise_kph
+    else:
+      self.v_cruise_helper.update_v_cruise(CS, self.sm['carControl'].enabled, self.is_metric)
+      if self.sm['carControl'].enabled and not self.CC_prev.enabled:
+        # Use CarState w/ buttons from the step selfdrived enables on
+        self.v_cruise_helper.initialize_v_cruise(self.CS_prev, self.initial_cruise_speed)
 
     # TODO: mirror the carState.cruiseState struct?
     CS.vCruise = float(self.v_cruise_helper.v_cruise_kph)

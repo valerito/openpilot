@@ -10,10 +10,12 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
-from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource
+from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource, get_T_FOLLOW, \
+  get_safe_obstacle_distance
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDXS as T_IDXS_MPC
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan, should_stop
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
+from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
 
 J_CRUISE_VALS = [1.6, 1.2, 0.8, 0.6]
@@ -21,6 +23,18 @@ J_CRUISE_BP = [0., 10.0, 25., 40.]
 A_CRUISE_MIN = -0.5
 A_FORCE_DECEL_MIN = -1.2  # unresponsive driver, soft disable
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
+NAP_PARAMS_REFRESH_FRAMES = 20  # 1 s at 20 Hz
+
+
+def is_preap_pedal_long(CP) -> bool:
+  """NotAutopilot: pre-AP Tesla Model S with Comma Pedal longitudinal"""
+  return CP.brand == "tesla" and CP.carFingerprint == "TESLA_MODEL_S_PREAP" and CP.openpilotLongitudinalControl and not CP.pcmCruise
+
+
+def get_preap_follow_accel_limit(v_ego):
+  """NotAutopilot: pre-AP max accel while following a lead, prevents overshoot -> regen -> overshoot oscillation"""
+  from opendbc.car.tesla.preap.constants import ACCEL_PREAP_BP, ACCEL_PREAP_FOLLOW
+  return float(np.interp(v_ego, ACCEL_PREAP_BP, ACCEL_PREAP_FOLLOW))
 
 
 def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt, a_min=A_CRUISE_MIN):
@@ -49,7 +63,44 @@ class LongitudinalPlanner:
     self.a_desired_trajectory = np.zeros(CONTROL_N)
     self.j_desired_trajectory = np.zeros(CONTROL_N)
 
+    # NotAutopilot pre-AP pedal longitudinal settings
+    self.is_preap = is_preap_pedal_long(CP)
+    self.params = Params() if self.is_preap else None
+    self.nap_frame = 0
+    self.nap_follow_dist = None
+    self.nap_adaptive_accel = False
+    self.nap_autospeed = False
+    self._update_nap_params()
+
+  def _update_nap_params(self):
+    if self.params is None:
+      return
+    self.nap_follow_dist = self.params.get("NAPFollowDistance", return_default=True)
+    self.nap_adaptive_accel = self.params.get_bool("NAPAdaptiveAccel")
+    # Autospeed (openpilot 1.0 end-to-end speed: red lights, curves, traffic) is opt-in on the pre-AP Tesla:
+    # the Comma Pedal can only regen (~-1.5 m/s^2), it can't apply the friction brakes to stop the car
+    self.nap_autospeed = self.params.get_bool("NAPAutospeed")
+
+  def _preap_accel_cap(self, sm, v_ego, a_target):
+    """NotAutopilot adaptive accel: only limit accel when close to a lead. Full profile when the lead is far
+    (> 1.5x safe distance), capped to the follow limits when close (< 1.2x), blended in between"""
+    lead = sm['radarState'].leadOne
+    if not (self.nap_adaptive_accel and lead.present):
+      return a_target
+    t_follow = get_T_FOLLOW(sm['selfdriveState'].personality, self.nap_follow_dist)
+    ratio = lead.dRel / max(get_safe_obstacle_distance(v_ego, t_follow), 1.0)
+    cap_strength = float(np.clip(1.0 - (ratio - 1.2) / 0.3, 0.0, 1.0))
+    if cap_strength <= 0.0:
+      return a_target
+    follow_limit = get_preap_follow_accel_limit(v_ego)
+    return min(a_target, ACCEL_MAX * (1.0 - cap_strength) + follow_limit * cap_strength)
+
   def update(self, sm):
+    if self.is_preap:
+      self.nap_frame += 1
+      if self.nap_frame % NAP_PARAMS_REFRESH_FRAMES == 0:
+        self._update_nap_params()
+
     v_ego = sm['carState'].vEgo
     personality = sm['selfdriveState'].personality
     v_cruise_kph = min(sm['carState'].vCruise, V_CRUISE_MAX)
@@ -83,7 +134,7 @@ class LongitudinalPlanner:
     self.mpc.set_weights(prev_accel_constraint, personality=personality)
     if self.CP.openpilotLongitudinalControl:
       self.mpc.set_cur_state(self.v_desired_filter.x, self.output_a_target)
-      self.mpc.update(sm['modelV2'], sm['radarState'], personality=personality)
+      self.mpc.update(sm['modelV2'], sm['radarState'], personality=personality, nap_follow_dist=self.nap_follow_dist)
     else:
       self.mpc.set_cur_state(v_ego, sm['carState'].aEgo)
       self.mpc.update(None, sm['radarState'], personality=personality)
@@ -116,10 +167,15 @@ class LongitudinalPlanner:
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop),
                   (output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e)]
+    if self.is_preap and not self.nap_autospeed:
+      # NotAutopilot: without Autospeed the pre-AP Tesla follows leads and the set speed only (classic ACC)
+      candidates = candidates[:2]
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
     self.output_should_stop = any(should_stop for _, _, should_stop in candidates)
     self.output_a_target = np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX)
+    if self.is_preap:
+      self.output_a_target = self._preap_accel_cap(sm, v_ego, self.output_a_target)
 
     self.v_desired_filter.x = self.v_desired_filter.x + self.dt * (self.output_a_target + a_prev) / 2.0
 

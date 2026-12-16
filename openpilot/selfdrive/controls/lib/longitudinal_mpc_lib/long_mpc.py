@@ -73,7 +73,11 @@ def get_jerk_factor(personality=log.LongitudinalPersonality.standard):
     raise NotImplementedError("Longitudinal personality not supported")
 
 
-def get_T_FOLLOW(personality=log.LongitudinalPersonality.standard):
+def get_T_FOLLOW(personality=log.LongitudinalPersonality.standard, nap_follow_dist=None):
+  # NotAutopilot: configurable follow distance for the pre-AP Tesla, 1-7 maps to 0.7 s - 1.9 s in 0.2 s steps
+  if nap_follow_dist is not None and 1 <= nap_follow_dist <= 7:
+    return 0.7 + (nap_follow_dist - 1) * 0.2
+
   if personality in (log.LongitudinalPersonality.relaxed, log.LongitudinalPersonality.standard):
     return 1.45
   elif personality==log.LongitudinalPersonality.aggressive:
@@ -330,8 +334,8 @@ class LongitudinalMpc:
 
     return radar_xv
 
-  def update(self, modelV2, radarstate, personality=log.LongitudinalPersonality.standard):
-    t_follow = get_T_FOLLOW(personality)
+  def update(self, modelV2, radarstate, personality=log.LongitudinalPersonality.standard, nap_follow_dist=None):
+    t_follow = get_T_FOLLOW(personality, nap_follow_dist)
 
     lead_xv_0 = self.process_lead(modelV2.leadsV3[0] if modelV2 is not None else None, radarstate.leadOne)
     lead_xv_1 = self.process_lead(modelV2.leadsV3[1] if modelV2 is not None else None, radarstate.leadTwo)

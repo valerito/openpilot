@@ -16,7 +16,7 @@ from openpilot.common.realtime import config_realtime_process, Priority, Ratekee
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.gps import get_gps_location_service
 
-from openpilot.selfdrive.car.car_events import CarEvents
+from openpilot.selfdrive.car.car_events import CarEvents, is_preap_pedal_long
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from openpilot.selfdrive.selfdrived.events import Events, ET
 from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
@@ -133,6 +133,7 @@ class SelfdriveD:
     self.dm_uncertain_alerted = False
     self.state_machine = StateMachine()
     self.rk = Ratekeeper(100, print_delay_threshold=None)
+    self.prev_pedal_long_active = False  # NotAutopilot pre-AP pedal longitudinal
 
     # Determine startup event
     self.startup_event = EventName.startup if build_metadata.openpilot.comma_remote and build_metadata.tested_channel else EventName.startupMaster
@@ -253,11 +254,33 @@ class SelfdriveD:
           # body always wants to enable
           self.events.add(EventName.pcmEnable)
 
+      # NotAutopilot: pre-AP Tesla pedal longitudinal status alerts (banner + engage/disengage sounds).
+      # Track pedal long via the explicit pedalLongActive flag, not cruiseState.speed (which reads
+      # DI_digitalSpeed when long is off and would trigger on lateral-only engagement)
+      preap_pedal_long = is_preap_pedal_long(self.CP)
+      if preap_pedal_long:
+        pedal_long_active = CS.cruiseState.enabled and CS.pedalLongActive
+        if pedal_long_active and not self.prev_pedal_long_active:
+          self.events.add(EventName.pedalCruiseEnabled)
+        elif self.prev_pedal_long_active and not pedal_long_active:
+          self.events.add(EventName.pedalCruiseDisabled)
+        self.prev_pedal_long_active = pedal_long_active
+
+        # pedal at max regen, the driver must brake for more deceleration
+        if CS.pedalMaxRegen:
+          self.events.add(EventName.pedalMaxRegen)
+      else:
+        self.prev_pedal_long_active = False
+
       # Disable on rising edge of accelerator or brake. Also disable on brake when speed > 0
-      if (CS.gasPressed and not self.CS_prev.gasPressed and self.disengage_on_accelerator) or \
-        (CS.brakePressed and (not self.CS_prev.brakePressed or not CS.standstill)) or \
-        (CS.regenBraking and (not self.CS_prev.regenBraking or not CS.standstill)):
+      gas_disable = CS.gasPressed and not self.CS_prev.gasPressed and self.disengage_on_accelerator
+      brake_or_regen_disable = ((CS.brakePressed and (not self.CS_prev.brakePressed or not CS.standstill)) or
+                                (CS.regenBraking and (not self.CS_prev.regenBraking or not CS.standstill)))
+      if gas_disable:
         self.events.add(EventName.pedalPressed)
+      elif brake_or_regen_disable:
+        # NotAutopilot pre-AP pedal cars: brake keeps lateral and only drops longitudinal
+        self.events.add(EventName.gasPressedOverride if preap_pedal_long else EventName.pedalPressed)
 
       # Audible alert when stock cruise was already on at startup, since openpilot will cancel it
       if not self.startup_cruise_checked:
@@ -426,7 +449,9 @@ class SelfdriveD:
 
     if not REPLAY:
       # Check for mismatch between openpilot and car's PCM
-      cruise_mismatch = CS.cruiseState.enabled and (not self.enabled or not self.CP.pcmCruise)
+      # NotAutopilot: the pre-AP Tesla in pedal mode manages cruiseState.enabled with a software FSM, treat it like pcmCruise
+      effective_pcm_cruise = self.CP.pcmCruise or is_preap_pedal_long(self.CP)
+      cruise_mismatch = CS.cruiseState.enabled and (not self.enabled or not effective_pcm_cruise)
       self.cruise_mismatch_counter = self.cruise_mismatch_counter + 1 if cruise_mismatch else 0
       if self.cruise_mismatch_counter > int(6. / DT_CTRL):
         self.events.add(EventName.cruiseMismatch)
