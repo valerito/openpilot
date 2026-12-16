@@ -11,6 +11,7 @@ Storage: openpilot Params system (params_keys.h)
 class NAPParamKeys:
   # Longitudinal Control
   ADAPTIVE_ACCEL = "NAPAdaptiveAccel"
+  AUTOSPEED = "NAPAutospeed"  # openpilot 1.0 end-to-end speed with the Comma Pedal, opt-in
   PEDAL_ENABLED = "NAPPedalEnabled"
   FOLLOW_DISTANCE = "NAPFollowDistance"
   # Pedal Hardware
@@ -38,6 +39,7 @@ class NAPParamKeys:
 # Default values matching params_keys.h declarations
 DEFAULTS = {
   NAPParamKeys.ADAPTIVE_ACCEL: True,
+  NAPParamKeys.AUTOSPEED: False,
   NAPParamKeys.PEDAL_ENABLED: False,
   NAPParamKeys.FOLLOW_DISTANCE: 4,
   NAPParamKeys.PEDAL_PROFILE: 4,
