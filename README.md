@@ -8,7 +8,7 @@
   Mantenimiento de carril, control de crucero y monitorización del conductor para los Model S que salieron de fábrica sin hardware de Autopilot.
 </p>
 
-Rama `nap-v1.0` de [valerito/nap-openpilotv1](https://github.com/valerito/nap-openpilotv1): port de [NotAutopilot](https://github.com/NotAutopilot/openpilot) (`nap-release`, basado en openpilot 0.11.1) a [openpilot v1.0](https://github.com/commaai/openpilot/releases/tag/v1.0).
+Rama `nap-v1.0` de [valerito/notautopilot](https://github.com/valerito/notautopilot): port de [NotAutopilot](https://github.com/NotAutopilot/openpilot) (`nap-release`, basado en openpilot 0.11.1) a [openpilot v1.0](https://github.com/commaai/openpilot/releases/tag/v1.0).
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -23,7 +23,7 @@ Rama `nap-v1.0` de [valerito/nap-openpilotv1](https://github.com/valerito/nap-op
 En el comma 3X o comma four, durante la configuración o en *Ajustes → Software → rama personalizada*:
 
 ```
-https://installer.comma.ai/valerito/nap-openpilotv1/nap-v1.0
+https://installer.comma.ai/valerito/notautopilot/nap-v1.0
 ```
 
 En el primer arranque el comma se actualiza a **AGNOS 20.8** (NAP 0.11 usaba AGNOS 17.2). Tarda unos minutos y reinicia solo.
