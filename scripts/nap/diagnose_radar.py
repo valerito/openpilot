@@ -84,12 +84,11 @@ RADAR_BUS = 1
 DISPLAY_INTERVAL = 1.0
 
 # Safety mode constants
-SAFETY_TESLA_LEGACY = 36
-SAFETY_FLAG_PREAP = 32
-SAFETY_FLAG_RADAR_EMULATION = 256
-SAFETY_FLAG_RADAR_BEHIND_NOSECONE = 128
-SAFETY_FLAG_LONG_CONTROL = 1
-SAFETY_FLAG_ENABLE_PEDAL = 64
+# openpilot 1.0 NAP: SAFETY_TESLA_PREAP and its flags, see opendbc/safety/modes/tesla_preap.h
+SAFETY_TESLA_PREAP = 39
+SAFETY_FLAG_ENABLE_PEDAL = 1
+SAFETY_FLAG_RADAR_EMULATION = 2
+SAFETY_FLAG_RADAR_BEHIND_NOSECONE = 4
 
 
 def p(msg):
@@ -202,21 +201,17 @@ def panda_health_check():
         p("\n--- PANDA HEALTH ---")
         safety_mode = health.get('safety_mode', health.get('safety_model', 'unknown'))
         safety_param = health.get('safety_param', 'unknown')
-        p(f"  Safety mode:  {safety_mode} (expect {SAFETY_TESLA_LEGACY} = teslaLegacy)")
+        p(f"  Safety mode:  {safety_mode} (expect {SAFETY_TESLA_PREAP} = teslaPreap)")
         p(f"  Safety param: {safety_param}")
 
-        if safety_mode == SAFETY_TESLA_LEGACY:
-            p("  [OK] Safety mode is teslaLegacy")
+        if safety_mode == SAFETY_TESLA_PREAP:
+            p("  [OK] Safety mode is teslaPreap")
         else:
-            p("  [!!] Safety mode is NOT teslaLegacy!")
+            p("  [!!] Safety mode is NOT teslaPreap!")
             p("       GTW emulation is NOT running!")
 
         if isinstance(safety_param, int):
             flags = []
-            if safety_param & SAFETY_FLAG_PREAP:
-                flags.append("PREAP")
-            if safety_param & SAFETY_FLAG_LONG_CONTROL:
-                flags.append("LONG_CONTROL")
             if safety_param & SAFETY_FLAG_ENABLE_PEDAL:
                 flags.append("ENABLE_PEDAL")
             if safety_param & SAFETY_FLAG_RADAR_EMULATION:
@@ -227,16 +222,11 @@ def panda_health_check():
             p(f"  Param binary: {safety_param:016b}")
 
             if not (safety_param & SAFETY_FLAG_RADAR_EMULATION):
-                p("  [!!] RADAR_EMULATION flag (256) is NOT SET!")
+                p(f"  [!!] RADAR_EMULATION flag ({SAFETY_FLAG_RADAR_EMULATION}) is NOT SET!")
                 p("       GTW emulation codepath is disabled!")
                 p("       => This is likely the root cause of frozen radar data")
             else:
                 p("  [OK] RADAR_EMULATION flag is set")
-
-            if not (safety_param & SAFETY_FLAG_PREAP):
-                p("  [!!] PREAP flag (32) is NOT SET!")
-            else:
-                p("  [OK] PREAP flag is set")
 
         # Check CAN bus health
         p("\n--- CAN BUS STATUS ---")

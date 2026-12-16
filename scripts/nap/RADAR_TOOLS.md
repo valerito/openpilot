@@ -32,7 +32,7 @@ python3 scripts/nap/diagnose_radar.py --panda
 Quick one-shot check (does NOT change safety mode):
 
 - Reads NAPRadarEnabled param
-- Verifies safety_mode=36 (teslaLegacy) and all param flags (PREAP, RADAR_EMULATION, etc.)
+- Verifies safety_mode=39 (teslaPreap) and the param flags (ENABLE_PEDAL, RADAR_EMULATION, RADAR_BEHIND_NOSECONE)
 - Shows CAN bus health (rx/tx/error counts per bus)
 - 3-second bus 1 sniff to check for radar traffic
 

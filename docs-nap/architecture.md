@@ -26,7 +26,7 @@ opendbc_repo/opendbc/
 
 ### Standalone safety mode (`tesla_preap.h`)
 
-Independent from `tesla_legacy.h` and upstream tesla safety. Its own hooks, counter/checksum, init, and RX/TX/fwd paths. Registered as `SAFETY_TESLA_PREAP` (39 on openpilot 1.0). On openpilot 1.0 every safety hook runs on two redundant state copies, so all state lives in `safety`/`safety_setup` and the GTW emulation runs from `tesla_preap_rx_side_effects()` once per message.
+Independent from upstream tesla safety (`tesla_legacy.h` of the xnor-tech AP1 port is not part of the openpilot 1.0 branch). Its own hooks, counter/checksum, init, and RX/TX/fwd paths. Registered as `SAFETY_TESLA_PREAP` (39 on openpilot 1.0). On openpilot 1.0 every safety hook runs on two redundant state copies, so all state lives in `safety`/`safety_setup` and the GTW emulation runs from `tesla_preap_rx_side_effects()` once per message.
 
 Key rationale for each nonstandard setting is commented in the file header. In short:
 
