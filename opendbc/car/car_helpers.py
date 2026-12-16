@@ -85,6 +85,18 @@ def fingerprint(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_mu
                 cached_params: CarParamsT | None) -> tuple[str | None, dict, str, list[CarParams.CarFw], CarParams.FingerprintSource, bool]:
   fixed_fingerprint = os.environ.get('FINGERPRINT', "")
   skip_fw_query = os.environ.get('SKIP_FW_QUERY', False)
+
+  # NotAutopilot: force the pre-AP Model S fingerprint when NAPForcePreAP is set (the default on NAP).
+  # Pre-AP cars have no Autopilot ECU and can't be fingerprinted reliably.
+  if not fixed_fingerprint:
+    try:
+      from openpilot.common.params import Params
+      if Params().get_bool("NAPForcePreAP"):
+        fixed_fingerprint = "TESLA_MODEL_S_PREAP"
+        skip_fw_query = True
+        carlog.warning("NAPForcePreAP enabled, forcing the TESLA_MODEL_S_PREAP fingerprint")
+    except Exception:
+      pass
   disable_fw_cache = os.environ.get('DISABLE_FW_CACHE', False)
   ecu_rx_addrs = set()
 

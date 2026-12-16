@@ -205,6 +205,13 @@ struct CarState {
   blockPcmEnable @60 :Bool;  # whether to allow PCM to enable this frame
   carNotReady @61 :Bool;  # car is transiently refusing engagement, used to prevent a fault if engaged
 
+  # NotAutopilot (pre-AP Tesla Model S)
+  pedalMaxRegen @62 :Bool;      # Comma Pedal at max regen, driver should brake for more decel
+  pedalLongActive @63 :Bool;    # pre-AP pedal longitudinal is active
+  teslaCCEngaged @64 :Bool;     # rising edge of stock Tesla CC engaging (no-pedal mode)
+  teslaCCDisengaged @65 :Bool;  # falling edge of stock Tesla CC
+  teslaCCNotArmed @66 :Bool;    # lateral engaged but DI_cruiseState != STANDBY/ENABLED
+
   # cruise state
   cruiseState @10 :CruiseState;
 
@@ -648,6 +655,7 @@ struct CarParams {
     volvo @36;
     bmw @37;
     mg @38;
+    teslaPreap @39;  # NotAutopilot: pre-AP Tesla Model S 2012-2014
   }
 
   enum SteerControlType {

@@ -14,6 +14,7 @@
 #include "opendbc/safety/modes/honda.h"
 #include "opendbc/safety/modes/toyota.h"
 #include "opendbc/safety/modes/tesla.h"
+#include "opendbc/safety/modes/tesla_preap.h"
 #include "opendbc/safety/modes/gm.h"
 #include "opendbc/safety/modes/ford.h"
 #include "opendbc/safety/modes/hyundai.h"
@@ -354,6 +355,7 @@ static const safety_hook_config safety_hook_registry[] = {
   {SAFETY_FORD, &ford_hooks},
   {SAFETY_RIVIAN, &rivian_hooks},
   {SAFETY_TESLA, &tesla_hooks},
+  {SAFETY_TESLA_PREAP, &tesla_preap_hooks},
   {SAFETY_HYUNDAI_CANFD, &hyundai_canfd_hooks},
 #ifdef ALLOW_DEBUG
   {SAFETY_MG, &mg_hooks},
@@ -400,6 +402,8 @@ static int set_hooks_copy(uint16_t mode, uint16_t param) {
 // B runs first, so safety is A again once a hook returns
 bool safety_rx_hook(const CANPacket_t *msg) {
   safety_ts = microsecond_timer_get();
+  // NotAutopilot: side effects that must run once per message, not once per copy (Pre-AP radar GTW emulation)
+  tesla_preap_rx_side_effects(msg);
   current_copy = &safety_b;
   bool valid_b = rx_hook_copy(msg);
   current_copy = &safety_a;

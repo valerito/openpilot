@@ -63,6 +63,18 @@ class CAR(Platforms):
     [TeslaCarDocsHW4("Tesla Model X (with HW4) 2024")],
     CarSpecs(wheelbase=2.960, steerRatio=12.0),
   )
+  # NotAutopilot: 2012-2014 Model S without Autopilot hardware. Needs the NAP harness setup,
+  # optionally a Comma Pedal (longitudinal) and a Bosch radar. Fingerprint is forced with NAPForcePreAP.
+  TESLA_MODEL_S_PREAP = TeslaPlatformConfig(
+    [CarDocs("Tesla Model S (Pre-AP) 2012-14", "All", car_parts=CarParts.common([CarHarness.tesla_model_s_hw1]))],
+    CarSpecs(wheelbase=2.960, steerRatio=15.0),
+    {
+      Bus.chassis: 'tesla_preap',
+      Bus.party: 'tesla_preap',
+      Bus.pt: 'tesla_preap',
+      Bus.radar: 'tesla_radar_bosch_generated',
+    },
+  )
 
 
 FW_QUERY_CONFIG = FwQueryConfig(
@@ -81,6 +93,7 @@ class CANBUS:
   party = 0
   vehicle = 1
   autopilot_party = 2
+  radar = 1  # pre-AP: Bosch radar CAN, behind the NAP GTW emulation
 
 
 GEAR_MAP = {
@@ -127,3 +140,32 @@ class TeslaFlags(IntFlag):
 DBC = CAR.create_dbc_map()
 
 STEER_THRESHOLD = 1
+
+
+# *** NotAutopilot (pre-AP Model S) ***
+
+class CruiseButtons:
+  """
+  Cruise stalk values from STW_ACTN_RQ.SpdCtrlLvr_Stat
+  From DBC: VAL_ 69 SpdCtrlLvr_Stat 32 "DN_1ST" 16 "UP_1ST" 8 "DN_2ND" 4 "UP_2ND" 2 "RWD" 1 "FWD" 0 "IDLE"
+  """
+  IDLE = 0            # No input
+  CANCEL = 1          # FWD - Push away from driver
+  MAIN = 2            # RWD - Pull toward driver (engagement)
+  SET_ACCEL = 16      # UP_1ST - First detent up; from STANDBY: sets cruise at current speed
+  RES_ACCEL = 16      # UP_1ST - Alias; from ENABLED: +1 unit / resume at last speed
+  RES_ACCEL_2ND = 4   # UP_2ND - Second detent up (faster)
+  DECEL_SET = 32      # DN_1ST - First detent down
+  DECEL_2ND = 8       # DN_2ND - Second detent down (faster)
+
+  @classmethod
+  def is_accel(cls, btn):
+    return btn in (cls.RES_ACCEL, cls.RES_ACCEL_2ND)
+
+  @classmethod
+  def is_decel(cls, btn):
+    return btn in (cls.DECEL_SET, cls.DECEL_2ND)
+
+
+# Pull the cruise stalk twice in this many ms for a 'double pull', matches Tinkla's PCC_module.py
+STALK_DOUBLE_PULL_MS = 750

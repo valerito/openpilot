@@ -3,13 +3,13 @@ from opendbc.can import CANDefine, CANParser
 from opendbc.car import Bus, structs
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.interfaces import CarStateBase
-from opendbc.car.tesla.values import DBC, CANBUS, GEAR_MAP, STEER_THRESHOLD, TeslaFlags
+from opendbc.car.tesla.values import DBC, CANBUS, GEAR_MAP, STEER_THRESHOLD, TeslaFlags, CAR
+from opendbc.car.tesla.preap.carstate import update_preap, get_preap_can_parsers
 
 class CarState(CarStateBase):
   def __init__(self, CP):
     super().__init__(CP)
     self.can_define = CANDefine(DBC[CP.carFingerprint][Bus.party])
-    self.shifter_values = self.can_define.dv["DI_systemStatus"]["DI_gear"]
 
     self.autopark = False
     self.autopark_prev = False
@@ -17,6 +17,52 @@ class CarState(CarStateBase):
 
     self.hands_on_level = 0
     self.das_control = None
+
+    if CP.carFingerprint == CAR.TESLA_MODEL_S_PREAP:
+      self._init_preap()
+    else:
+      self.shifter_values = self.can_define.dv["DI_systemStatus"]["DI_gear"]
+
+  def _init_preap(self):
+    # NotAutopilot pre-AP state, the engagement FSM and the Comma Pedal feedback live here
+    from opendbc.car.tesla.preap.nap_conf import nap_conf
+    from opendbc.car.tesla.preap.engagement import PreAPEngagement
+    from opendbc.car.tesla.preap.pedal_feedback import PedalFeedback
+
+    self.can_defines = self.can_define.dv
+    self.shifter_values = self.can_defines["DI_torque2"]["DI_gear"]
+
+    self.cruise_buttons = 0
+    self.prev_cruise_buttons = 0
+    self.msg_stw_actn_req = None  # full STW_ACTN_RQ message, for spoofing stalk commands
+    self.prev_stalk_follow = 0  # follow distance stalk dial
+    self.speed_units = "MPH"  # updated from DI_state every frame
+    self.di_cruise_state = "OFF"
+
+    self.engagement = PreAPEngagement(
+      double_pull_enabled=nap_conf.double_pull_enabled,
+      double_pull_window_ms=nap_conf.double_pull_window_ms,
+    )
+    # bridge attributes, read by the carcontroller
+    self.cruiseEnabled = False
+    self.enableLongControl = False
+    self.enableJustCC = False
+    self.pedal_speed_kph = 0.0
+    self.longCtrlEvent = None
+    self.preap_cc_cancel_needed = False
+    self.preap_cc_engage_needed = False
+
+    self.pedal = PedalFeedback()
+    self.pedal_interceptor_value = 0.0
+    self.pedal_timeout = True
+    self.pccEvent = None
+
+  def update_button_enable(self, buttonEvents):
+    # pre-AP engagement is managed entirely by the PreAPEngagement FSM: the base class would let the
+    # up/down stalk engage openpilot independently of it
+    if self.CP.carFingerprint == CAR.TESLA_MODEL_S_PREAP:
+      return False
+    return super().update_button_enable(buttonEvents)
 
   def update_autopark_state(self, autopark_state: str, cruise_enabled: bool):
     autopark_now = autopark_state in ("ACTIVE", "COMPLETE", "SELFPARK_STARTED")
@@ -28,6 +74,9 @@ class CarState(CarStateBase):
     self.cruise_enabled_prev = cruise_enabled
 
   def update(self, can_parsers) -> structs.CarState:
+    if self.CP.carFingerprint == CAR.TESLA_MODEL_S_PREAP:
+      return update_preap(self, can_parsers)
+
     cp_party = can_parsers[Bus.party]
     cp_ap_party = can_parsers[Bus.ap_party]
     ret = structs.CarState()
@@ -117,6 +166,9 @@ class CarState(CarStateBase):
 
   @staticmethod
   def get_can_parsers(CP):
+    if CP.carFingerprint == CAR.TESLA_MODEL_S_PREAP:
+      return get_preap_can_parsers(CP)
+
     return {
       Bus.party: CANParser(DBC[CP.carFingerprint][Bus.party], [], CANBUS.party),
       Bus.ap_party: CANParser(DBC[CP.carFingerprint][Bus.party], [], CANBUS.autopilot_party)

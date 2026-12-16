@@ -32,6 +32,7 @@
 #define SAFETY_HYUNDAI_CANFD 28U
 #define SAFETY_RIVIAN 33U
 #define SAFETY_VOLKSWAGEN_MEB 34U
+#define SAFETY_TESLA_PREAP 39U  // NotAutopilot: Pre-AP Tesla Model S 2012-2014
 
 // Safety modes available only in debug builds
 #ifdef ALLOW_DEBUG
@@ -337,6 +338,12 @@ typedef struct {
   bool tesla_autopark;
   bool tesla_autopark_prev;
 
+  // NotAutopilot Pre-AP Tesla Model S
+  uint8_t tesla_preap_gear;
+  uint8_t tesla_preap_gear_prev;
+  bool tesla_preap_doors_open;
+  uint32_t tesla_preap_last_stalk_engage_us;
+
   bool volkswagen_set_button_prev;
   bool volkswagen_resume_button_prev;
   bool volkswagen_brake_pedal_switch;
@@ -380,6 +387,12 @@ typedef struct {
   bool subaru_pg_reversed_driver_torque;
 
   bool tesla_longitudinal;
+
+  // NotAutopilot Pre-AP Tesla Model S
+  bool tesla_preap_enable_pedal;
+  bool tesla_preap_radar_emulation;
+  uint32_t tesla_preap_radar_position;
+  uint32_t tesla_preap_radar_epas_type;
 
   bool toyota_secoc;
   bool toyota_alt_brake;

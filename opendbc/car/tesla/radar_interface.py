@@ -1,10 +1,15 @@
 from opendbc.can import CANParser
 from opendbc.car import Bus, structs
 from opendbc.car.interfaces import RadarInterfaceBase
-from opendbc.car.tesla.values import DBC
+from opendbc.car.tesla.values import DBC, CAR
 
 RADAR_START_ADDR = 0x410
 RADAR_MSG_COUNT = 80  # 40 points * 2 messages each
+
+# NotAutopilot pre-AP: Bosch radar behind the panda's GTW emulation
+BOSCH_RADAR_POINTS = 32
+BOSCH_RADAR_TRIGGER_MSG = 878  # last RadarPoint B message of a frame
+BOSCH_RADAR_FREQ = 8  # Hz
 
 
 def get_radar_can_parser(CP):
@@ -21,13 +26,37 @@ def get_radar_can_parser(CP):
   return CANParser(DBC[CP.carFingerprint][Bus.radar], messages, 1)
 
 
+def get_bosch_radar_can_parser(CP):
+  messages = [('TeslaRadarSguInfo', BOSCH_RADAR_FREQ)]
+  for i in range(BOSCH_RADAR_POINTS):
+    messages.extend([
+      (f'RadarPoint{i}_A', BOSCH_RADAR_FREQ),
+      (f'RadarPoint{i}_B', BOSCH_RADAR_FREQ),
+    ])
+
+  return CANParser(DBC[CP.carFingerprint][Bus.radar], messages, 1)
+
+
 class RadarInterface(RadarInterfaceBase):
   def __init__(self, CP):
     super().__init__(CP)
-    self.rcp = None if CP.radarUnavailable else get_radar_can_parser(CP)
-    self.trigger_msg = RADAR_START_ADDR + RADAR_MSG_COUNT - 1
+    self.bosch_radar = CP.carFingerprint == CAR.TESLA_MODEL_S_PREAP
+    self.radar_offset = 0.0
+
+    if self.bosch_radar:
+      self.rcp = None if CP.radarUnavailable else get_bosch_radar_can_parser(CP)
+      self.trigger_msg = BOSCH_RADAR_TRIGGER_MSG
+      # lateral offset for behind-nosecone installs, parity with Tinkla
+      from opendbc.car.tesla.preap.nap_conf import nap_conf
+      self.radar_offset = float(nap_conf.radar_offset)
+    else:
+      self.rcp = None if CP.radarUnavailable else get_radar_can_parser(CP)
+      self.trigger_msg = RADAR_START_ADDR + RADAR_MSG_COUNT - 1
 
   def _update(self, rcp, updated_messages):
+    if self.bosch_radar:
+      return self._update_bosch(rcp)
+
     ret = structs.RadarData()
     if not rcp.can_valid:
       ret.errors.canError = True
@@ -58,6 +87,40 @@ class RadarInterface(RadarInterfaceBase):
 
       self.pts[i].dRel = msg_a['LongDist']
       self.pts[i].yRel = msg_a['LatDist']
+      self.pts[i].vRel = msg_a['LongSpeed']
+
+    ret.points = list(self.pts.values())
+    return ret
+
+  def _update_bosch(self, rcp):
+    ret = structs.RadarData()
+    if not rcp.can_valid:
+      ret.errors.canError = True
+
+    if rcp.vl['TeslaRadarSguInfo']['RADC_HWFail']:
+      ret.errors.radarFault = True
+
+    for i in range(BOSCH_RADAR_POINTS):
+      msg_a = rcp.vl[f'RadarPoint{i}_A']
+      msg_b = rcp.vl[f'RadarPoint{i}_B']
+
+      # Make sure msg A and B are together
+      if msg_a['Index'] != msg_b['Index2']:
+        continue
+
+      # drop untracked points, and ghosts: out of range or a low existence probability (Tinkla: 50%)
+      if not msg_a['Tracked'] or msg_a['LongDist'] > 250.0 or msg_a['LongDist'] <= 0 or msg_a['ProbExist'] < 50.0:
+        if i in self.pts:
+          del self.pts[i]
+        continue
+
+      if i not in self.pts:
+        self.pts[i] = structs.RadarData.RadarPoint()
+        self.pts[i].trackId = self.track_id
+        self.track_id += 1
+
+      self.pts[i].dRel = msg_a['LongDist']
+      self.pts[i].yRel = msg_a['LatDist'] + self.radar_offset
       self.pts[i].vRel = msg_a['LongSpeed']
 
     ret.points = list(self.pts.values())

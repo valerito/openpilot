@@ -88,6 +88,7 @@ class Bus(StrEnum):
   main = auto()
   party = auto()
   ap_party = auto()
+  ap_pt = auto()  # NotAutopilot pre-AP
 
 
 def rate_limit(new_value, last_value, dw_step, up_step):
