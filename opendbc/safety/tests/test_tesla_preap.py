@@ -48,7 +48,6 @@ class TeslaPreAPTestBase(common.CarSafetyTest, common.AngleSteeringSafetyTest):
   DEG_TO_CAN = 10
   LATERAL_FREQUENCY = 50  # Hz
 
-
   GAS_PRESSED_THRESHOLD = 0  # DI_torque1 byte 6 != 0
 
   cnt_epas = 0
