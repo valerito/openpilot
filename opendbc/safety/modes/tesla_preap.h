@@ -33,11 +33,8 @@
 
 #include "opendbc/safety/declarations.h"
 
-#ifdef STM32H7
-// defined in panda's can_common.h
-void can_send(CANPacket_t *to_push, uint8_t bus_number, bool skip_tx_hook);
-void can_set_checksum(CANPacket_t *packet);
-#endif
+// on the panda (STM32H7), can_send() and can_set_checksum() are declared in board/drivers/drivers.h,
+// which panda includes before the safety code
 
 // safety param flags, must match opendbc/car/tesla/preap/interface.py
 #define TESLA_PREAP_FLAG_ENABLE_PEDAL 1U
@@ -244,9 +241,9 @@ static void tesla_preap_gtw_emulation(const CANPacket_t *msg, uint32_t radar_pos
 // Must not change any safety state.
 static void tesla_preap_rx_side_effects(const CANPacket_t *msg) {
 #ifdef STM32H7
-  const SafetySetup *setup = &safety_a.setup;
-  if ((setup->current_safety_mode == SAFETY_TESLA_PREAP) && setup->tesla_preap_radar_emulation && (msg->bus == 0U)) {
-    tesla_preap_gtw_emulation(msg, setup->tesla_preap_radar_position, setup->tesla_preap_radar_epas_type);
+  const SafetySetup *preap_setup = &safety_a.setup;
+  if ((preap_setup->current_safety_mode == SAFETY_TESLA_PREAP) && preap_setup->tesla_preap_radar_emulation && (msg->bus == 0U)) {
+    tesla_preap_gtw_emulation(msg, preap_setup->tesla_preap_radar_position, preap_setup->tesla_preap_radar_epas_type);
   }
 #else
   SAFETY_UNUSED(msg);
