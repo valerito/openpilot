@@ -18,7 +18,7 @@
   <a href="https://notautopilot.com/how-it-works">How It Works</a>
 </h3>
 
-**This branch (`nap-v1.0`) is the NotAutopilot port onto openpilot 1.0.** Install on your comma 3X or comma four: `https://installer.comma.ai/<your-github-user>/openpilot/nap-v1.0`
+**This branch (`nap-v1.0`) is the NotAutopilot port onto openpilot 1.0.** Install on your comma 3X or comma four: `https://installer.comma.ai/valerito/nap-openpilotv1/nap-v1.0`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -38,7 +38,7 @@ Based on [openpilot v1.0](https://github.com/commaai/openpilot/releases/tag/v1.0
 - NAP settings panel on the comma 3X and the comma four UI.
 - Not ported: the xnor-tech AP1/AP2/AP3 (HW1/HW2/HW3) platforms.
 
-Submodules: `opendbc_repo` points to your fork of `NotAutopilot/opendbc`, branch `nap-v1.0`; `panda` is upstream commaai.
+Submodules: `opendbc_repo` points to the `opendbc-nap-v1.0` branch of this same repository (the NotAutopilot opendbc ported to opendbc 1.0); `panda` is upstream commaai.
 
 ## What is NotAutopilot?
 
